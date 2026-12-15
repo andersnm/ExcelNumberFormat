@@ -246,7 +246,7 @@ namespace ExcelNumberFormat
                 {
                     var value = timeSpan.Minutes;
                     var digits = token.Length;
-                    result.Append(value.ToString("D" + digits));
+                    result.Append(value.ToString("D" + digits, culture));
                 }
                 else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
                 {
@@ -254,27 +254,27 @@ namespace ExcelNumberFormat
                     var formatMs = containsMilliseconds ? 0 : timeSpan.Milliseconds / 1000D;
                     var value = (int)Math.Round(timeSpan.Seconds + formatMs, 0, MidpointRounding.AwayFromZero);
                     var digits = token.Length;
-                    result.Append(value.ToString("D" + digits));
+                    result.Append(value.ToString("D" + digits, culture));
                 }
                 else if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                 {
                     var value = (long)timeSpan.TotalHours;
                     var digits = token.Length - 2;
-                    result.Append(value.ToString("D" + digits));
+                    result.Append(value.ToString("D" + digits, culture));
                     timeSpan = new TimeSpan(0, 0, Math.Abs(timeSpan.Minutes), Math.Abs(timeSpan.Seconds), Math.Abs(timeSpan.Milliseconds));
                 }
                 else if (token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
                 {
                     var value = (long)timeSpan.TotalMinutes;
                     var digits = token.Length - 2;
-                    result.Append(value.ToString("D" + digits));
+                    result.Append(value.ToString("D" + digits, culture));
                     timeSpan = new TimeSpan(0, 0, 0, Math.Abs(timeSpan.Seconds), Math.Abs(timeSpan.Milliseconds));
                 }
                 else if (token.StartsWith("[s", StringComparison.OrdinalIgnoreCase))
                 {
                     var value = (long)timeSpan.TotalSeconds;
                     var digits = token.Length - 2;
-                    result.Append(value.ToString("D" + digits));
+                    result.Append(value.ToString("D" + digits, culture));
                     timeSpan = new TimeSpan(0, 0, 0, 0, Math.Abs(timeSpan.Milliseconds));
                 }
                 else if (token.StartsWith(".0")) {

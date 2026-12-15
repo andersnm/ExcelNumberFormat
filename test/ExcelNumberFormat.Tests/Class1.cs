@@ -182,6 +182,18 @@ namespace ExcelNumberFormat.Tests
         }
 
         [TestMethod]
+        [SetCulture("en-US")]
+        public void NegativeElapsedTimeUsesTheRequestedCulture()
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.NumberFormat.NegativeSign = "~";
+            var duration = TimeSpan.FromHours(-2);
+            TestWithCulture(culture, duration, "[hh]:mm:ss", "~02:00:00");
+            TestWithCulture(culture, duration, "[mm]:ss", "~120:00");
+            TestWithCulture(culture, duration, "[ss]", "~7200");
+        }
+
+        [TestMethod]
         public void TestTimeSpan()
         {
             Test(TimeSpan.FromHours(100), "[hh]:mm:ss", "100:00:00");
