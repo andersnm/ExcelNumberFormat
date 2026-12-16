@@ -31,27 +31,16 @@ namespace ExcelNumberFormat
                     return FormatNumber(ToDoubleHidingSign(value, node, culture), node.Number, culture);
 
                 case SectionType.Date:
-                    var dateValue = RoundSubSeconds(value, GetFractionDigits(node.GeneralTextDateDurationParts));
-                    if (ExcelDateTime.TryConvert(dateValue, isDate1904, culture, out var excelDateTime))
+                case SectionType.Duration:
+                    // A negative date or time shows its magnitude, and a minus sign where a number would show one.
+                    // The 1900 date system has no negative dates (Excel shows #####), so there a date gets the serial as it is.
+                    if (IsNegative(value, culture) && (isDate1904 || node.Type == SectionType.Duration))
                     {
-                        return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, culture, node.Lcid);
-                    }
-                    else
-                    {
-                        throw new FormatException("Unexpected date value");
+                        var magnitude = FormatDateOrDuration(Negate(value, culture), node, culture, isDate1904);
+                        return HidesSign(node) ? magnitude : "-" + magnitude;
                     }
 
-                case SectionType.Duration:
-                    var durationValue = RoundSubSeconds(value, GetFractionDigits(node.GeneralTextDateDurationParts));
-                    if (durationValue is TimeSpan ts)
-                    {
-                        return FormatTimeSpan(ts, node.GeneralTextDateDurationParts, culture, node.Lcid);
-                    }
-                    else
-                    {
-                        var d = Convert.ToDouble(durationValue);
-                        return FormatTimeSpan(TimeSpan.FromDays(d), node.GeneralTextDateDurationParts, culture, node.Lcid);
-                    }
+                    return FormatDateOrDuration(value, node, culture, isDate1904);
 
                 case SectionType.General:
                 case SectionType.Text:
@@ -66,6 +55,49 @@ namespace ExcelNumberFormat
                 default:
                     throw new InvalidOperationException("Unknown number format section");
             }
+        }
+
+        static string FormatDateOrDuration(object value, Section node, CultureInfo culture, bool isDate1904)
+        {
+            var digits = GetFractionDigits(node.GeneralTextDateDurationParts);
+            value = RoundSeconds(value, digits);
+            if (node.Type == SectionType.Duration)
+            {
+                var timeSpan = value is TimeSpan ts ? ts : DaysToTimeSpan(Convert.ToDouble(value, culture), digits);
+                return FormatTimeSpan(timeSpan, node.GeneralTextDateDurationParts, culture, node.Lcid);
+            }
+
+            if (!ExcelDateTime.TryConvert(value, isDate1904, culture, out var excelDateTime))
+                throw new FormatException("Unexpected date value");
+
+            return FormatDate(excelDateTime, node.GeneralTextDateDurationParts, culture, node.Lcid);
+        }
+
+        /// <summary>
+        /// A day count already rounded to the displayed digits, as a duration. It goes through the whole number of displayed
+        /// units, because days times ticks per day can fall a tick short past about 1e4 days, and the [s] token then drops a second.
+        /// </summary>
+        static TimeSpan DaysToTimeSpan(double days, int digits)
+        {
+            var ticksPerUnit = TicksPerFractionDigit(digits);
+            var units = Math.Round(days * 86400 * (TimeSpan.TicksPerSecond / ticksPerUnit));
+            return TimeSpan.FromTicks(checked((long)units * ticksPerUnit));
+        }
+
+        static bool IsNegative(object value, CultureInfo culture)
+        {
+            if (value is TimeSpan ts)
+                return ts.Ticks < 0;
+
+            return (value is double || value is int || value is short) && Convert.ToDouble(value, culture) < 0;
+        }
+
+        static object Negate(object value, CultureInfo culture)
+        {
+            if (value is TimeSpan ts)
+                return ts.Negate();
+
+            return -Convert.ToDouble(value, culture);
         }
 
         /// <summary>
@@ -85,7 +117,7 @@ namespace ExcelNumberFormat
 
         /// <summary>
         /// Prints the fractional seconds with exactly as many digits as the format asks for.
-        /// The value is expected to be rounded already by RoundSubSeconds.
+        /// The value is expected to be rounded already by RoundSeconds.
         /// </summary>
         static string FormatSubSeconds(int milliseconds, int digits)
         {
@@ -93,16 +125,13 @@ namespace ExcelNumberFormat
         }
 
         /// <summary>
-        /// Rounds a date, time or duration to the displayed number of fractional second digits (half up, like Excel),
-        /// so that a carry ripples into the seconds, minutes and hours.
+        /// Rounds a date, time or duration to the displayed number of fractional second digits, or to the whole second
+        /// when the format shows none (half up, like Excel), so that a carry ripples into the minutes, hours and days.
         /// </summary>
-        static object RoundSubSeconds(object value, int digits)
+        static object RoundSeconds(object value, int digits)
         {
-            if (digits == 0)
-                return value;
-
             if (value is double)
-                return RoundSubSeconds((double)value, digits);
+                return digits == 0 ? RoundToSecond((double)value) : RoundSubSeconds((double)value, digits);
 
             if (value is DateTime)
             {
@@ -132,6 +161,16 @@ namespace ExcelNumberFormat
             for (var i = 0; i < digits; i++)
                 unit /= 10;
             return unit;
+        }
+
+        /// <summary>
+        /// Rounds a numeric day count to whole seconds, half away from zero.
+        /// At an exact half second Excel follows no rule found: of 223 recorded ties this matches 186 for [s] and 141 for
+        /// the time of day, more in all than rounding the exact value of the double or its 15 significant digits.
+        /// </summary>
+        static double RoundToSecond(double days)
+        {
+            return Math.Round(days * 86400, MidpointRounding.AwayFromZero) / 86400;
         }
 
         /// <summary>
@@ -228,16 +267,6 @@ namespace ExcelNumberFormat
             // NOTE/TODO: assumes there is exactly one [hh], [mm] or [ss] using the integer part of TimeSpan.TotalXXX when formatting.
             // The timeSpan input is then truncated to the remainder fraction, which is used to format mm and/or ss.
             var result = new StringBuilder();
-            var containsMilliseconds = false;
-            for (var i = tokens.Count - 1; i >= 0; i--)
-            {
-                if (tokens[i].StartsWith(".0"))
-                {
-                    containsMilliseconds = true;
-                    break;
-                }
-            }
-
             for (var i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
@@ -250,32 +279,31 @@ namespace ExcelNumberFormat
                 }
                 else if (token.StartsWith("s", StringComparison.OrdinalIgnoreCase))
                 {
-                    // If format does not include ms, then include ms in seconds and round before printing
-                    var formatMs = containsMilliseconds ? 0 : timeSpan.Milliseconds / 1000D;
-                    var value = (int)Math.Round(timeSpan.Seconds + formatMs, 0, MidpointRounding.AwayFromZero);
+                    var value = timeSpan.Seconds;
                     var digits = token.Length;
                     result.Append(value.ToString("D" + digits));
                 }
                 else if (token.StartsWith("[h", StringComparison.OrdinalIgnoreCase))
                 {
-                    var value = (long)timeSpan.TotalHours;
+                    var value = timeSpan.Ticks / TimeSpan.TicksPerHour;
                     var digits = token.Length - 2;
                     result.Append(value.ToString("D" + digits));
-                    timeSpan = new TimeSpan(0, 0, Math.Abs(timeSpan.Minutes), Math.Abs(timeSpan.Seconds), Math.Abs(timeSpan.Milliseconds));
+                    timeSpan = new TimeSpan(0, 0, timeSpan.Minutes, timeSpan.Seconds, timeSpan.Milliseconds);
                 }
                 else if (token.StartsWith("[m", StringComparison.OrdinalIgnoreCase))
                 {
-                    var value = (long)timeSpan.TotalMinutes;
+                    var value = timeSpan.Ticks / TimeSpan.TicksPerMinute;
                     var digits = token.Length - 2;
                     result.Append(value.ToString("D" + digits));
-                    timeSpan = new TimeSpan(0, 0, 0, Math.Abs(timeSpan.Seconds), Math.Abs(timeSpan.Milliseconds));
+                    timeSpan = new TimeSpan(0, 0, 0, timeSpan.Seconds, timeSpan.Milliseconds);
                 }
                 else if (token.StartsWith("[s", StringComparison.OrdinalIgnoreCase))
                 {
-                    var value = (long)timeSpan.TotalSeconds;
+                    // Integer ticks: TotalSeconds goes through a double, which past 2^53 ticks can cut a second
+                    var value = timeSpan.Ticks / TimeSpan.TicksPerSecond;
                     var digits = token.Length - 2;
                     result.Append(value.ToString("D" + digits));
-                    timeSpan = new TimeSpan(0, 0, 0, 0, Math.Abs(timeSpan.Milliseconds));
+                    timeSpan = new TimeSpan(0, 0, 0, 0, timeSpan.Milliseconds);
                 }
                 else if (token.StartsWith(".0")) {
                     result.Append(FormatSubSeconds(timeSpan.Milliseconds, token.Length - 1));
@@ -541,10 +569,12 @@ namespace ExcelNumberFormat
         static double ToDoubleHidingSign(object value, Section node, CultureInfo culture)
         {
             var number = Convert.ToDouble(value, culture);
-            if ((node.SectionIndex == 0 && node.Condition != null) || node.SectionIndex == 1)
-                number = Math.Abs(number);
+            return HidesSign(node) ? Math.Abs(number) : number;
+        }
 
-            return number;
+        static bool HidesSign(Section node)
+        {
+            return (node.SectionIndex == 0 && node.Condition != null) || node.SectionIndex == 1;
         }
 
         static string FormatNumber(double value, DecimalSection format, CultureInfo culture)
