@@ -55,7 +55,10 @@ namespace ExcelNumberFormat
 
                 case SectionType.General:
                 case SectionType.Text:
-                    return FormatGeneralText(CompatibleConvert.ToString(value, culture), node.GeneralTextDateDurationParts);
+                    var text = value is double number
+                        ? GeneralNumber.Format(number, culture)
+                        : CompatibleConvert.ToString(value, culture);
+                    return FormatGeneralText(text, node.GeneralTextDateDurationParts);
 
                 case SectionType.Exponential:
                     return FormatExponential(ToDoubleHidingSign(value, node, culture), node, culture);
