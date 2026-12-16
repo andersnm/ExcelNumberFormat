@@ -35,5 +35,27 @@ namespace ExcelNumberFormat.Tests
             Test("abc", "0;-0;0", "abc");
             Test("abc", "0.00", "abc");
         }
+
+        [TestMethod]
+        public void TestTrailingTextSectionIsNotANumberSection()
+        {
+            // Excel 16: a last section with @ is only for text, so a number picks from the sections before it
+            Test(-1.5, "0;@", "-2");
+            Test(-1.5, "0.00;@", "-1.50");
+            Test(-1.5, "0;0.00;@", "1.50");
+            Test(0, "0;0.00;@", "0");
+            Test(-1.5, "0.00;\"neg\";@", "neg");
+            Test(-1.5, "0.00;\"neg\"", "neg");
+
+            // With a condition, a number that fails it goes to the next number section
+            Test(3, "[>5]0;0.0;@", "3.0");
+            Test(0, "[>5]0;0.0;@", "0.0");
+            Test(7, "[<0]0;0.0;@", "7.0");
+            Test(3, "[>5]0;[<0]0.0;0.000;@", "3.000");
+
+            // or, with none left, has no section: Excel shows #####, the library the plain number
+            Test(3, "[>5]0;@", "3");
+            Test(3, "[>5]0.00;@", "3");
+        }
     }
 }
