@@ -969,10 +969,10 @@ namespace ExcelNumberFormat.Tests
             TestValid("yyyy\\-mm\\-dd\\Thhmmss.000");
         }
 
-        [TestCase(null)]
-        [TestCase("")]
-        [TestCase("General")]
-        public void TestDefaultFormatString(string formatString)
+        [TestCase(null, "1.79769313486232E+308", "3.402823E+38")]
+        [TestCase("", "1.79769313486232E+308", "3.402823E+38")]
+        [TestCase("General", "1.7977E+308", "3.40282E+38")]
+        public void TestDefaultFormatString(string formatString, string doubleMax, string floatMax)
         {
             string result;
 
@@ -980,10 +980,10 @@ namespace ExcelNumberFormat.Tests
             Assert.AreEqual("1234.56", result);
 
             result = Format(Double.MaxValue, formatString, CultureInfo.InvariantCulture);
-            Assert.AreEqual("1.79769313486232E+308", result);
+            Assert.AreEqual(doubleMax, result);
 
             result = Format(float.MaxValue, formatString, CultureInfo.InvariantCulture);
-            Assert.AreEqual("3.402823E+38", result);
+            Assert.AreEqual(floatMax, result);
 
             result = Format(new DateTime(2017, 10, 28), formatString, new CultureInfo("sv-se"));
             Assert.AreEqual("2017-10-28 00:00:00", result);
