@@ -27,6 +27,7 @@ namespace ExcelNumberFormat
                 token == "$" ||
                 token == "€" ||
                 token == "£" ||
+                token == "¥" ||
                 token == "1" ||
                 token == "2" ||
                 token == "3" ||

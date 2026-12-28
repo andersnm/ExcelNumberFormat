@@ -286,7 +286,7 @@ namespace ExcelNumberFormat
                 reader.ReadEnclosed('[', ']') ||
 
                 // Symbols
-                reader.ReadOneOf("#?,!&%+-$€£0123456789{}():;/.@ ") ||
+                reader.ReadOneOf("#?,!&%+-$€£¥0123456789{}():;/.@ ") ||
                 reader.ReadString("e+", true) ||
                 reader.ReadString("e-", true) ||
                 reader.ReadString("General", true) ||

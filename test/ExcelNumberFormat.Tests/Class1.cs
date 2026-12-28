@@ -998,5 +998,25 @@ namespace ExcelNumberFormat.Tests
             Test(1234.56, "[$€-1809]# ##0.00", "€1 234.56");
             Test(1234.56, "#,##0.00 [$EUR]", "1,234.56 EUR");
         }
+
+        [TestCase("¥0")]
+        [TestCase("\"¥\"0")]
+        [TestCase("\\¥0")]
+        public void TestYenSign(string format)
+        {
+            TestValid(format);
+            Test(42, format, "¥42");
+        }
+
+        [TestCase(1234, " ¥ 1,234 ")]
+        [TestCase(-1234, " ¥ (1,234)")]
+        [TestCase(0, " ¥ - ")]
+        [TestCase("note", " note ")]
+        public void TestYenSignInAccountingFormat(object value, string expected)
+        {
+            const string format = "_(¥* #,##0_);_(¥* (#,##0);_(¥* \"-\"_);_(@_)";
+            TestValid(format);
+            Test(value, format, expected);
+        }
     }
 }
